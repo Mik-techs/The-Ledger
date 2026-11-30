@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matchday Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one narrow column, four tabs, scan-first results. Chalk-line green on paper, floodlight dark in the evening. */
+:root{
+  --paper:#f2f4ef; --card:#ffffff; --ink:#15221b; --muted:#5d6b62; --line:#d8ded6;
+  --pitch:#1d6b43; --pitch-ink:#ffffff; --crowd:#8a96a0; --warn:#b3541e; --bad:#a63232; --good:#1d6b43; --soft:#e6efe8;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0f1713; --card:#16211b; --ink:#e7eee9; --muted:#97a69d; --line:#2a3a31;
+    --pitch:#4bb878; --pitch-ink:#08130d; --crowd:#7f8d96; --warn:#e08a52; --bad:#e06c6c; --good:#4bb878; --soft:#1c2c23; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0f1713; --card:#16211b; --ink:#e7eee9; --muted:#97a69d; --line:#2a3a31;
+  --pitch:#4bb878; --pitch-ink:#08130d; --crowd:#7f8d96; --warn:#e08a52; --bad:#e06c6c; --good:#4bb878; --soft:#1c2c23; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.45 var(--body);-webkit-text-size-adjust:100%}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 64px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+h1{font:700 30px/1 var(--display);letter-spacing:.02em;margin:0;text-transform:uppercase}
+.sub{color:var(--muted);font-size:13px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--soft);padding:4px;border-radius:10px;margin-bottom:16px;position:sticky;top:0;z-index:5}
+nav button{border:0;background:transparent;color:var(--muted);font:600 14px var(--body);padding:10px 4px;border-radius:7px;cursor:pointer}
+nav button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--pitch);outline-offset:2px}
+section.pane{display:none}
+section.pane.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font:700 19px/1.1 var(--display);letter-spacing:.03em;text-transform:uppercase;margin:0 0 10px}
+.note{background:var(--soft);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:13px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+input,textarea,select{font:16px var(--body);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;min-width:0}
+textarea{min-height:84px;resize:vertical}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.btn{border:0;background:var(--pitch);color:var(--pitch-ink);font:600 15px var(--body);padding:11px 16px;border-radius:9px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.small{padding:7px 10px;font-size:13px}
+.btn.danger{background:var(--bad);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sp{flex:1}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar .top{display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:4px}
+.bar .track{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin-bottom:3px}
+.bar .fill{height:100%;background:var(--pitch);border-radius:5px}
+.bar .fill.crowd{background:var(--crowd)}
+.bar .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--ink)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.pill.good{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.tile{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px}
+.tile b{display:block;font:500 18px var(--mono)}
+.tile span{font-size:11px;color:var(--muted)}
+.pred h3{margin:0;font:700 20px/1.1 var(--display);letter-spacing:.02em}
+.pred .meta{color:var(--muted);font-size:12px}
+.lines{margin:8px 0 0;padding-left:18px;font-size:13px}
+.lines li{margin-bottom:3px}
+details summary{cursor:pointer;font-weight:600;font-size:13px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:11px}
+.scroll{overflow-x:auto}
+.empty{color:var(--muted);text-align:center;padding:18px}
+.status{font-size:12px;color:var(--muted)}
+@media (max-width:420px){.grid3{grid-template-columns:1fr 1fr 1fr;gap:6px}}
+@media (prefers-reduced-motion:no-preference){.fill{transition:width .25s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Matchday Ledger</h1><span class="sub" id="saveState">loading…</span></header>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="predict" aria-selected="true">Predict</button>
+    <button role="tab" data-tab="log" aria-selected="false">Log</button>
+    <button role="tab" data-tab="reports" aria-selected="false">Reports</button>
+    <button role="tab" data-tab="data" aria-selected="false">Data</button>
+  </nav>
+
+  <section class="pane on" id="pane-predict">
+    <div class="note" id="exampleNote">Example filled in: tonight's Cagliari v AC Milan, using third-party expected goals and sample odds. Edit anything.</div>
+    <div class="card">
+      <h2>Match</h2>
+      <div class="grid">
+        <label>Home team<input id="home" autocomplete="off"></label>
+        <label>Away team<input id="away" autocomplete="off"></label>
+        <label>League<input id="league" autocomplete="off"></label>
+        <label>Date<input id="date" type="date"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Expected goals</h2>
+      <div class="note">Type expected goals from any source, or leave them blank and fill the team averages below.</div>
+      <div class="grid">
+        <label>Home expected goals<input id="mxh" inputmode="decimal" class="num"></label>
+        <label>Away expected goals<input id="mxa" inputmode="decimal" class="num"></label>
+      </div>
+      <details><summary>Or use team averages</summary>
+        <div class="grid" style="margin-top:10px">
+          <label>Home scored per game<input id="hs" inputmode="decimal" class="num"></label>
+          <label>Home conceded per game<input id="hc" inputmode="decimal" class="num"></label>
+          <label>Away scored per game<input id="as" inputmode="decimal" class="num"></label>
+          <label>Away conceded per game<input id="ac" inputmode="decimal" class="num"></label>
+          <label>League goals per team per game<input id="lg" inputmode="decimal" class="num" value="1.35"></label>
+          <label>Home advantage factor<input id="ha" inputmode="decimal" class="num" value="1.12"></label>
+        </div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Crowd odds</h2>
+      <div class="grid3">
+        <label>Home<input id="oh" inputmode="decimal" class="num"></label>
+        <label>Draw<input id="od" inputmode="decimal" class="num"></label>
+        <label>Away<input id="oa" inputmode="decimal" class="num"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>News and lineup adjustments</h2>
+      <div class="note">Percent change. Attack changes the team's own goals. Defence above zero means a stronger defence. Always write a reason.</div>
+      <div class="grid3"><span></span><span class="sub">Attack %</span><span class="sub">Defence %</span></div>
+      <div class="grid3" style="margin-bottom:8px">
+        <span class="sub" id="lblH" style="align-self:center">Home</span>
+        <input id="aha" inputmode="decimal" class="num" aria-label="Home attack percent"><input id="ahd" inputmode="decimal" class="num" aria-label="Home defence percent">
+      </div>
+      <input id="ahr" placeholder="Reason for home adjustment" aria-label="Home reason" style="margin-bottom:12px">
+      <div class="grid3" style="margin-bottom:8px">
+        <span class="sub" id="lblA" style="align-self:center">Away</span>
+        <input id="aaa" inputmode="decimal" class="num" aria-label="Away attack percent"><input id="aad" inputmode="decimal" class="num" aria-label="Away defence percent">
+      </div>
+      <input id="aar" placeholder="Reason for away adjustment" aria-label="Away reason">
+    </div>
+    <div class="card" id="result"></div>
+    <div class="row"><button class="btn" id="savePred">Save prediction to log</button><span class="status" id="saveMsg"></span></div>
+  </section>
+
+  <section class="pane" id="pane-log"></section>
+  <section class="pane" id="pane-reports"></section>
+
+  <section class="pane" id="pane-data">
+    <div class="card"><h2>Learned settings</h2><div id="params"></div></div>
+    <div class="card"><h2>Recurring causes</h2><div id="lessons"></div></div>
+    <div class="card"><h2>Backup</h2>
+      <div class="note">Your data is saved privately to your account when this page can store it, and also in this browser. Copy the text below to keep a backup. Paste a backup and press Import to restore.</div>
+      <textarea id="backup" class="num" style="font-size:12px;min-height:120px"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn small" id="copyBackup">Copy</button><button class="btn small ghost" id="importBackup">Import</button><button class="btn small ghost" id="resetAll">Delete everything</button><span class="status" id="backupMsg"></span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+/*LOGIC START*/
+const MIN_N = 20, K = 8, CLAMP = [0.8, 1.25];
+const DEFAULT_PARAMS = { adj_scale: 1, draw_boost: 1, market_weight: 0, n: 0 };
+const exp = Math.exp, log = Math.log;
+
+function pmf(k, l) { if (l <= 0) return k === 0 ? 1 : 0; let p = exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; }
+function cdf(k, l) { let s = 0; for (let i = 0; i <= k; i++) s += pmf(i, l); return Math.min(s, 1); }
+function grid(lh, la, n = 10) { const m = []; for (let i = 0; i <= n; i++) { m[i] = []; for (let j = 0; j <= n; j++) m[i][j] = pmf(i, lh) * pmf(j, la); } return m; }
+function outcome(m) { let h = 0, d = 0, a = 0; for (let i = 0; i < m.length; i++) for (let j = 0; j < m[i].length; j++) { if (i > j) h += m[i][j]; else if (i === j) d += m[i][j]; else a += m[i][j]; } const s = h + d + a; return [h / s, d / s, a / s]; }
+function probs(lh, la) { return outcome(grid(lh, la)); }
+function implied(h, d, a) { const r = [1 / h, 1 / d, 1 / a], s = r[0] + r[1] + r[2]; return r.map(x => x / s); }
+function calibrate(p, mk, P) {
+  const q = [p[0], p[1] * P.draw_boost, p[2]], s = q[0] + q[1] + q[2]; let r = q.map(x => x / s);
+  if (mk && P.market_weight > 0) r = r.map((x, i) => (1 - P.market_weight) * x + P.market_weight * mk[i]);
+  return r;
+}
+function key(t) { return String(t || '').trim().toLowerCase(); }
+function biasFor(bias, t) { return bias[key(t)] || { att: 1, conc: 1 }; }
+function applyBias(raw, home, away, bias) {
+  const bh = biasFor(bias, home), ba = biasFor(bias, away);
+  return { lh: raw.lh * bh.att * ba.conc, la: raw.la * ba.att * bh.conc };
+}
+// adjustments in percent: att changes own goals; def>0 means stronger defence (opponent scores less)
+function applyAdj(base, adjH, adjA, scale) {
+  return { lh: base.lh * exp(scale * ((adjH.att || 0) - (adjA.def || 0)) / 100), la: base.la * exp(scale * ((adjA.att || 0) - (adjH.def || 0)) / 100) };
+}
+function rawLambdas(f) {
+  if (f.mxh > 0 && f.mxa > 0) return { lh: f.mxh, la: f.mxa };
+  if (f.hs > 0 && f.hc > 0 && f.as > 0 && f.ac > 0 && f.lg > 0) {
+    const ha = f.ha > 0 ? f.ha : 1.12;
+    return { lh: f.hs * f.ac / f.lg * ha, la: f.as * f.hc / f.lg / ha };
+  }
+  return null;
+}
+function topScores(m, n = 3) { const a = []; for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) a.push([i + '-' + j, m[i][j]]); return a.sort((x, y) => y[1] - x[1]).slice(0, n); }
+function extras(m) { let o = 0, b = 0; for (let i = 0; i < m.length; i++) for (let j = 0; j < m[i].length; j++) { if (i + j > 2) o += m[i][j]; if (i > 0 && j > 0) b += m[i][j]; } return { over25: o, btts: b }; }
+function ll(p, y) { return -log(Math.max(p[y], 1e-9)); }
+function yOf(r) { return r === 'H' ? 0 : r === 'D' ? 1 : 2; }
+function parseScore(s) { const m = /^\s*(\d+)\s*[-:]\s*(\d+)\s*$/.exec(s || ''); return m ? [+m[1], +m[2]] : null; }
+function parseEvents(t) { const out = []; String(t || '').split(/[,;\n]+/).forEach(x => { const m = /^\s*([ha])\w*\D*(\d+)/i.exec(x); if (m) out.push({ team: m[1].toLowerCase() === 'h' ? 'home' : 'away', minute: +m[2] }); }); return out; }
+function leadBlown(goals) {
+  let h = 0, a = 0; const led = new Set();
+  goals.slice().sort((x, y) => x.minute - y.minute).forEach(g => { if (g.team === 'home') h++; else a++; if (h > a) led.add('home'); if (a > h) led.add('away'); });
+  const out = []; if (led.has('home') && h <= a) out.push('home'); if (led.has('away') && a <= h) out.push('away'); return out;
+}
+function reviewMatch(p, facts) {
+  const [hg, ag] = facts.score; const res = hg > ag ? 'H' : hg === ag ? 'D' : 'A', y = yOf(res);
+  const lines = [], tags = [];
+  lines.push('Result ' + hg + '-' + ag + '. We gave that outcome ' + Math.round(p.pred[y] * 100) + '%. ' + (p.pred[y] < 0.25 ? 'Surprise.' : 'Reasonable outcome.'));
+  const am = p.pred.indexOf(Math.max(...p.pred)); if (am !== y) tags.push('wrong_winner_call');
+  [[p.home, hg, p.use_lh], [p.away, ag, p.use_la]].forEach(([name, g, lam]) => {
+    const tail = g > lam ? 1 - cdf(g - 1, lam) : cdf(g, lam);
+    lines.push(name + ': expected ' + lam.toFixed(2) + ' goals, scored ' + g + ' (chance of this or more extreme ' + Math.round(tail * 100) + '%)');
+    if (tail < 0.12) tags.push('goal_count_unusual_' + (g > lam ? 'over' : 'under'));
+  });
+  if (facts.xg) {
+    [[p.home, facts.xg[0], p.use_lh, hg], [p.away, facts.xg[1], p.use_la, ag]].forEach(([name, xg, lam, g]) => {
+      if (Math.abs(xg - lam) > 0.6) { tags.push('model_misjudged_chances'); lines.push(name + ': created ' + xg.toFixed(1) + ' xG against our ' + lam.toFixed(1) + '. We misjudged the game itself.'); }
+      if (Math.abs(g - xg) > 1.0) { tags.push('finishing_luck'); lines.push(name + ': scored ' + g + ' from ' + xg.toFixed(1) + ' xG. Finishing variance, not model error.'); }
+    });
+  }
+  const hasAdj = p.adjustments && (p.adjustments.home.att || p.adjustments.home.def || p.adjustments.away.att || p.adjustments.away.def);
+  if (hasAdj) {
+    const eb = Math.abs(p.base_lh - hg) + Math.abs(p.base_la - ag), ea = Math.abs(p.use_lh - hg) + Math.abs(p.use_la - ag);
+    const v = ea < eb - 0.05 ? 'helped' : ea > eb + 0.05 ? 'hurt' : 'made no difference';
+    lines.push('Adjustments ' + v + ': goal error ' + eb.toFixed(2) + ' to ' + ea.toFixed(2));
+    tags.push('adjustments_' + v.replace(/ /g, '_'));
+  }
+  (facts.reds || []).forEach(r => { tags.push('red_card'); lines.push('Red card (' + (r.team === 'home' ? p.home : p.away) + ', ' + r.minute + "'). The model has no in-game awareness."); });
+  const goals = facts.goals || [];
+  leadBlown(goals).forEach(s => { tags.push('blown_lead'); lines.push((s === 'home' ? p.home : p.away) + ' led and failed to win.'); });
+  if (goals.length && Math.min(...goals.map(g => g.minute)) <= 10) tags.push('early_goal');
+  if (goals.some(g => g.minute >= 85)) tags.push('late_goal');
+  (facts.absent || []).forEach(a => { tags.push('unmodelled_absence'); lines.push('Absence not in our adjustments: ' + a); });
+  if (facts.notes) lines.push('Notes: ' + facts.notes);
+  return { result: res, lines, tags: Array.from(new Set(tags)).sort() };
+}
+function golden(f, lo, hi) {
+  const g = (Math.sqrt(5) - 1) / 2; let a = lo, b = hi, c = b - g * (b - a), d = a + g * (b - a), fc = f(c), fd = f(d);
+  for (let i = 0; i < 60; i++) { if (fc < fd) { b = d; d = c; fd = fc; c = b - g * (b - a); fc = f(c); } else { a = c; c = d; fc = fd; d = a + g * (b - a); fd = f(d); } }
+  return (a + b) / 2;
+}
+function learnParams(preds) {
+  const S = preds.filter(p => p.result), P = Object.assign({}, DEFAULT_PARAMS); P.n = S.length;
+  if (S.length < MIN_N) return P;
+  const n = S.length, ys = S.map(p => yOf(p.result));
+  const lamAt = (p, s) => [p.base_lh * Math.pow(p.adj_lh / p.base_lh, s), p.base_la * Math.pow(p.adj_la / p.base_la, s)];
+  P.adj_scale = golden(s => S.reduce((t, p, i) => t + ll(probs(...lamAt(p, s)), ys[i]), 0) / n + 0.5 * (s - 1) ** 2 / n, 0, 2);
+  const pr = S.map(p => probs(...lamAt(p, P.adj_scale)));
+  P.draw_boost = golden(d => pr.reduce((t, q, i) => { const z = [q[0], q[1] * d, q[2]], s = z[0] + z[1] + z[2]; return t + ll(z.map(x => x / s), ys[i]); }, 0) / n + 0.5 * (d - 1) ** 2 / n, 0.7, 1.6);
+  const M = S.map((p, i) => [p, pr[i], ys[i]]).filter(x => x[0].mkt);
+  if (M.length >= MIN_N) {
+    P.market_weight = golden(w => M.reduce((t, [p, q, y]) => { const z = [q[0], q[1] * P.draw_boost, q[2]], s = z[0] + z[1] + z[2], zz = z.map(x => x / s); return t + ll(zz.map((x, i) => (1 - w) * x + w * p.mkt[i]), y); }, 0) / M.length, 0, 1);
+  }
+  return P;
+}
+function addDays(iso, d) { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); }
+function windowOf(kind, ref) {
+  if (kind === 'week') return [addDays(ref, -6), ref];
+  if (kind === 'month') return [ref.slice(0, 8) + '01', ref];
+  const y = +ref.slice(0, 4), m = +ref.slice(5, 7); return [(m >= 8 ? y : y - 1) + '-08-01', ref];
+}
+function teamStats(rows) {
+  const T = {};
+  const get = n => T[n] || (T[n] = { n: 0, pts: 0, xpts: 0, gf: 0, ga: 0, xgf: 0, xga: 0, rgf: 0, rga: 0 });
+  rows.forEach(p => {
+    const [hg, ag] = p.score, [ph, pd, pa] = p.pred;
+    const h = get(p.home), a = get(p.away);
+    h.n++; h.pts += hg > ag ? 3 : hg === ag ? 1 : 0; h.xpts += 3 * ph + pd; h.gf += hg; h.ga += ag; h.xgf += p.use_lh; h.xga += p.use_la; h.rgf += p.raw_lh; h.rga += p.raw_la;
+    a.n++; a.pts += ag > hg ? 3 : hg === ag ? 1 : 0; a.xpts += 3 * pa + pd; a.gf += ag; a.ga += hg; a.xgf += p.use_la; a.xga += p.use_lh; a.rgf += p.raw_la; a.rga += p.raw_lh;
+  });
+  return T;
+}
+function biasFromStats(T) {
+  const out = {};
+  Object.keys(T).forEach(name => {
+    const t = T[name], clip = v => Math.min(CLAMP[1], Math.max(CLAMP[0], v));
+    out[name] = { att: +clip((t.gf + K) / (t.rgf + K)).toFixed(3), conc: +clip((t.ga + K) / (t.rga + K)).toFixed(3), n: t.n };
+  });
+  return out;
+}
+function periodStats(preds, kind, ref) {
+  const [lo, hi] = windowOf(kind, ref);
+  const rows = preds.filter(p => p.result && p.date >= lo && p.date <= hi && p.score);
+  const out = { kind, lo, hi, rows };
+  if (!rows.length) return out;
+  const ys = rows.map(p => yOf(p.result));
+  out.n = rows.length;
+  out.acc = rows.filter((p, i) => p.pred.indexOf(Math.max(...p.pred)) === ys[i]).length / rows.length;
+  out.ll = rows.reduce((t, p, i) => t + ll(p.pred, ys[i]), 0) / rows.length;
+  out.xg = rows.reduce((t, p) => t + p.use_lh + p.use_la, 0);
+  out.goals = rows.reduce((t, p) => t + p.score[0] + p.score[1], 0);
+  out.drawPred = rows.reduce((t, p) => t + p.pred[1], 0) / rows.length;
+  out.drawAct = ys.filter(y => y === 1).length / rows.length;
+  const M = rows.filter(p => p.mkt);
+  if (M.length) out.vsCrowd = { n: M.length, ours: M.reduce((t, p) => t + ll(p.pred, yOf(p.result)), 0) / M.length, crowd: M.reduce((t, p) => t + ll(p.mkt, yOf(p.result)), 0) / M.length };
+  const tags = {}; rows.forEach(p => (p.review && p.review.tags || []).forEach(t => tags[t] = (tags[t] || 0) + 1)); out.tags = tags;
+  return out;
+}
+/*LOGIC END*/
+</script>
+
+<script>
+/* ---------- state and storage ---------- */
+let state = { preds: [], params: Object.assign({}, DEFAULT_PARAMS), bias: {}, lessons: { reviews: 0, tags: {} }, nextId: 1 };
+let store = { db: null, id: null };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = x => Math.round(x * 100) + '%';
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const num = id => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : 0; };
+let saveTimer = null;
+
+function normalize(s) {
+  const d = { preds: [], params: Object.assign({}, DEFAULT_PARAMS), bias: {}, lessons: { reviews: 0, tags: {} }, nextId: 1 };
+  if (!s || typeof s !== 'object') return d;
+  return { preds: Array.isArray(s.preds) ? s.preds : [], params: Object.assign(d.params, s.params || {}), bias: s.bias || {}, lessons: s.lessons || d.lessons, nextId: s.nextId || (Array.isArray(s.preds) ? s.preds.length + 1 : 1) };
+}
+function setStatus(t) { $('saveState').textContent = t; }
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const json = JSON.stringify(state);
+    try { localStorage.setItem('matchday-ledger', json); } catch (e) {}
+    if (store.db) {
+      try { await store.db.collection('data/users/' + store.id).doc('state').set({ json }); setStatus('saved to your account'); }
+      catch (e) { setStatus('saved in this browser only'); }
+    } else setStatus('saved in this browser only');
+  }, 300);
+}
+async function load() {
+  try { const l = localStorage.getItem('matchday-ledger'); if (l) state = normalize(JSON.parse(l)); } catch (e) {}
+  renderAll();
+  try {
+    if (window.claude && window.claude.use) {
+      const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      if (db && user && user.id) {
+        store.db = db; store.id = await user.id();
+        const snap = await Promise.race([db.collection('data/users/' + store.id).doc('state').get(), new Promise((_, r) => setTimeout(() => r(new Error('timeout')), 10000))]);
+        const data = snap && (typeof snap.data === 'function' ? snap.data() : snap);
+        if (data && data.json) { state = normalize(JSON.parse(data.json)); renderAll(); setStatus('loaded from your account'); return; }
+        setStatus('saved to your account when you add data');
+        return;
+      }
+    }
+  } catch (e) {}
+  setStatus('saved in this browser only');
+}
+
+/* ---------- predict ---------- */
+let lastCalc = null;
+function readForm() {
+  return {
+    home: $('home').value.trim(), away: $('away').value.trim(), league: $('league').value.trim(), date: $('date').value || today(),
+    mxh: num('mxh'), mxa: num('mxa'), hs: num('hs'), hc: num('hc'), as: num('as'), ac: num('ac'), lg: num('lg'), ha: num('ha'),
+    odds: [num('oh'), num('od'), num('oa')],
+    adj: { home: { att: num('aha'), def: num('ahd'), reason: $('ahr').value.trim() }, away: { att: num('aaa'), def: num('aad'), reason: $('aar').value.trim() } }
+  };
+}
+function calc() {
+  const f = readForm(), P = state.params;
+  $('lblH').textContent = f.home || 'Home'; $('lblA').textContent = f.away || 'Away';
+  const raw = rawLambdas(f);
+  const box = $('result');
+  if (!raw) { lastCalc = null; box.innerHTML = '<h2>Prediction</h2><div class="empty">Enter expected goals for both teams, or the four team averages, to see the prediction.</div>'; return; }
+  const base = applyBias(raw, f.home, f.away, state.bias);
+  const adjFull = applyAdj(base, f.adj.home, f.adj.away, 1);
+  const use = applyAdj(base, f.adj.home, f.adj.away, P.adj_scale);
+  const m = grid(use.lh, use.la), rawP = outcome(m);
+  const hasOdds = f.odds.every(x => x > 1), mk = hasOdds ? implied(...f.odds) : null;
+  const fin = calibrate(rawP, mk, P), ex = extras(m), top = topScores(m);
+  lastCalc = { f, raw, base, adjFull, use, fin, mk };
+  const names = [f.home || 'Home', 'Draw', f.away || 'Away'];
+  let html = '<h2>Prediction</h2><div class="bars">';
+  names.forEach((nm, i) => {
+    const gap = mk ? fin[i] - mk[i] : null;
+    const flag = gap == null ? '' : gap < -0.07 ? '<span class="pill warn">crowd over-rates</span>' : gap > 0.07 ? '<span class="pill good">crowd under-rates</span>' : '<span class="pill">agree</span>';
+    html += '<div class="bar"><div class="top"><span>' + esc(nm) + '</span><span class="num">' + pct(fin[i]) + '</span></div><div class="track"><div class="fill" style="width:' + Math.round(fin[i] * 100) + '%"></div></div>' +
+      (mk ? '<div class="track"><div class="fill crowd" style="width:' + Math.round(mk[i] * 100) + '%"></div></div><div class="meta"><span>Crowd ' + pct(mk[i]) + ' (gap ' + (gap >= 0 ? '+' : '') + Math.round(gap * 100) + ')</span>' + flag + '</div>' : '') + '</div>';
+  });
+  html += '</div><div class="tiles"><div class="tile"><b>' + use.lh.toFixed(2) + ' : ' + use.la.toFixed(2) + '</b><span>Expected goals</span></div><div class="tile"><b>' + pct(ex.over25) + '</b><span>Over 2.5 goals</span></div><div class="tile"><b>' + pct(ex.btts) + '</b><span>Both score</span></div></div>';
+  html += '<p class="sub" style="margin:12px 0 0">Likeliest scores: ' + top.map(s => '<span class="num">' + s[0] + '</span> (' + pct(s[1]) + ')').join(', ') + '</p>';
+  const notes = [];
+  if (P.n >= MIN_N) notes.push('learned settings applied from ' + P.n + ' settled matches');
+  const bh = state.bias[key(f.home)], ba = state.bias[key(f.away)];
+  if (bh || ba) notes.push('team corrections applied');
+  if (!hasOdds) notes.push('add crowd odds to see the gap');
+  if (notes.length) html += '<p class="sub" style="margin:6px 0 0">' + esc(notes.join('. ')) + '.</p>';
+  box.innerHTML = html;
+}
+function savePred() {
+  if (!lastCalc) { $('saveMsg').textContent = 'Fill in expected goals first.'; return; }
+  const c = lastCalc, f = c.f;
+  if (!f.home || !f.away) { $('saveMsg').textContent = 'Add both team names.'; return; }
+  const p = { id: state.nextId++, date: f.date, league: f.league, home: f.home, away: f.away, raw_lh: c.raw.lh, raw_la: c.raw.la, base_lh: c.base.lh, base_la: c.base.la,
+    adj_lh: c.adjFull.lh, adj_la: c.adjFull.la, use_lh: c.use.lh, use_la: c.use.la, mkt: c.mk, pred: c.fin, adjustments: f.adj, result: null, score: null, review: null };
+  state.preds.push(p); persist();
+  $('saveMsg').textContent = 'Saved as #' + p.id + '. Add the result in the Log tab after the match.';
+  renderLog();
+}
+
+/* ---------- log ---------- */
+const openForm = new Set(); const armed = {};
+function renderLog() {
+  const el = $('pane-log'), list = state.preds.slice().sort((a, b) => b.id - a.id);
+  if (!list.length) { el.innerHTML = '<div class="card empty">No predictions yet. Save one from the Predict tab, and it appears here with its ID.</div>'; return; }
+  el.innerHTML = list.map(p => {
+    const probs3 = p.pred.map(pct).join(' / ');
+    let h = '<div class="card pred" data-id="' + p.id + '"><div class="row"><h3>#' + p.id + ' ' + esc(p.home) + ' v ' + esc(p.away) + '</h3><span class="sp"></span>' +
+      (p.result ? '<span class="pill ' + (p.pred.indexOf(Math.max(...p.pred)) === yOf(p.result) ? 'good' : 'bad') + '">' + p.score[0] + '-' + p.score[1] + '</span>' : '<span class="pill">awaiting result</span>') + '</div>' +
+      '<div class="meta">' + esc(p.date) + (p.league ? ' · ' + esc(p.league) : '') + '</div>' +
+      '<div class="num" style="margin-top:6px;font-size:13px">' + esc(p.home) + ' ' + p.pred.map(pct)[0] + ' · Draw ' + p.pred.map(pct)[1] + ' · ' + esc(p.away) + ' ' + p.pred.map(pct)[2] + '</div>';
+    ['home', 'away'].forEach(s => { const a = p.adjustments && p.adjustments[s]; if (a && (a.att || a.def || a.reason)) h += '<div class="sub">Adjusted ' + esc(p[s]) + ': attack ' + (a.att || 0) + '%, defence ' + (a.def || 0) + '%' + (a.reason ? ' (' + esc(a.reason) + ')' : '') + '</div>'; });
+    if (p.review) h += '<details open><summary>Review: what went out of place</summary><ul class="lines">' + p.review.lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul><div style="margin-top:6px">' + p.review.tags.map(t => '<span class="pill" style="margin-right:4px">' + esc(t) + '</span>').join('') + '</div></details>';
+    if (!p.result) {
+      h += '<div class="row" style="margin-top:10px"><button class="btn small" data-act="toggle" data-id="' + p.id + '">' + (openForm.has(p.id) ? 'Close' : 'Add result') + '</button></div>';
+      if (openForm.has(p.id)) h += resultForm(p);
+    }
+    h += '<div class="row" style="margin-top:10px"><button class="btn small ghost" data-act="remove" data-id="' + p.id + '">' + (armed[p.id] ? 'Press again to remove' : 'Remove') + '</button></div></div>';
+    return h;
+  }).join('');
+}
+function resultForm(p) {
+  const i = p.id;
+  return '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="grid">' +
+    '<label>Final score (home-away)<input id="rs' + i + '" placeholder="2-2" class="num"></label><span></span>' +
+    '<label>Home xG (optional)<input id="rxh' + i + '" inputmode="decimal" class="num"></label><label>Away xG (optional)<input id="rxa' + i + '" inputmode="decimal" class="num"></label></div>' +
+    '<label style="margin-top:10px">Goals and minutes (h = home, a = away)<input id="rg' + i + '" placeholder="h8, a45, h80"></label>' +
+    '<label style="margin-top:10px">Red cards (same format)<input id="rr' + i + '" placeholder="a60"></label>' +
+    '<label style="margin-top:10px">Key players missing that we had not adjusted for<input id="ra' + i + '" placeholder="Raya, Saka"></label>' +
+    '<label style="margin-top:10px">Notes<textarea id="rn' + i + '"></textarea></label>' +
+    '<div class="row" style="margin-top:10px"><button class="btn" data-act="settle" data-id="' + i + '">Save result and review</button><span class="status" id="rm' + i + '"></span></div></div>';
+}
+function settle(id) {
+  const p = state.preds.find(x => x.id === id); if (!p) return;
+  const sc = parseScore($('rs' + id).value);
+  if (!sc) { $('rm' + id).textContent = 'Enter the score like 2-2.'; return; }
+  const xh = parseFloat($('rxh' + id).value), xa = parseFloat($('rxa' + id).value);
+  const facts = { score: sc, xg: isFinite(xh) && isFinite(xa) ? [xh, xa] : null, goals: parseEvents($('rg' + id).value), reds: parseEvents($('rr' + id).value),
+    absent: $('ra' + id).value.split(',').map(s => s.trim()).filter(Boolean), notes: $('rn' + id).value.trim() };
+  const rv = reviewMatch(p, facts);
+  p.score = sc; p.result = rv.result; p.review = { lines: rv.lines, tags: rv.tags };
+  state.lessons.reviews++; rv.tags.forEach(t => state.lessons.tags[t] = (state.lessons.tags[t] || 0) + 1);
+  openForm.delete(id); persist(); renderLog(); renderReports(); renderData();
+}
+
+/* ---------- reports ---------- */
+let refDate = null;
+function renderReports() {
+  const el = $('pane-reports'); refDate = refDate || today();
+  const settled = state.preds.filter(p => p.result).length;
+  let html = '<div class="card"><h2>Review cycle</h2><div class="grid"><label>Up to date<input type="date" id="refDate" value="' + esc(refDate) + '"></label><div class="row" style="align-items:flex-end"><button class="btn" id="runCycle">Run cycle</button></div></div>' +
+    '<div class="note" style="margin:10px 0 0">Run cycle retunes the learned settings (needs ' + MIN_N + ' settled matches) and updates team corrections from the month and season reviews. ' + settled + ' settled so far.</div><div id="cycleMsg" class="status" style="margin-top:6px"></div></div>';
+  ['week', 'month', 'season'].forEach(kind => {
+    const s = periodStats(state.preds, kind, refDate), title = kind === 'week' ? 'Matchweek (last 7 days)' : kind === 'month' ? 'Month' : 'Season';
+    html += '<div class="card"><h2>' + title + '</h2><div class="sub">' + s.lo + ' to ' + s.hi + '</div>';
+    if (!s.rows.length) { html += '<div class="empty">No settled matches in this window.</div></div>'; return; }
+    html += '<div class="tiles"><div class="tile"><b>' + s.n + '</b><span>Matches</span></div><div class="tile"><b>' + pct(s.acc) + '</b><span>Accuracy</span></div><div class="tile"><b>' + s.ll.toFixed(3) + '</b><span>Log-loss (lower is better)</span></div></div>';
+    html += '<p style="margin:10px 0 0;font-size:13px">Goals: expected <b class="num">' + s.xg.toFixed(1) + '</b>, actual <b class="num">' + s.goals + '</b>. Draws: predicted <b class="num">' + pct(s.drawPred) + '</b>, actual <b class="num">' + pct(s.drawAct) + '</b>.</p>';
+    if (s.vsCrowd) html += '<p style="margin:6px 0 0;font-size:13px">Against the crowd (' + s.vsCrowd.n + ' matches): ours <b class="num">' + s.vsCrowd.ours.toFixed(3) + '</b>, crowd <b class="num">' + s.vsCrowd.crowd.toFixed(3) + '</b>.</p>';
+    const tg = Object.entries(s.tags).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (tg.length) html += '<p style="margin:6px 0 0;font-size:13px">Recurring causes: ' + tg.map(([t, c]) => '<span class="pill" style="margin:2px 4px 2px 0">' + esc(t) + ' ' + c + '/' + s.n + '</span>').join('') + '</p>';
+    if (kind !== 'week') {
+      const T = teamStats(s.rows), names = Object.keys(T).filter(k => T[k].n >= 3);
+      if (names.length) {
+        html += '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Team</th><th>Pts</th><th>Exp</th><th>GF</th><th>xGF</th><th>GA</th><th>xGA</th></tr></thead><tbody>' +
+          names.sort((a, b) => Math.abs(T[b].pts - T[b].xpts) - Math.abs(T[a].pts - T[a].xpts)).map(k => {
+            const t = T[k], d = (t.pts - t.xpts) / t.n, fl = d > 0.7 ? ' <span class="pill good">over</span>' : d < -0.7 ? ' <span class="pill bad">under</span>' : '';
+            return '<tr><td>' + esc(k) + fl + '</td><td class="num">' + t.pts + '</td><td class="num">' + t.xpts.toFixed(1) + '</td><td class="num">' + t.gf + '</td><td class="num">' + t.xgf.toFixed(1) + '</td><td class="num">' + t.ga + '</td><td class="num">' + t.xga.toFixed(1) + '</td></tr>';
+          }).join('') + '</tbody></table></div><div class="sub" style="margin-top:4px">Over and under compare actual points with what our predictions expected.</div>';
+      } else html += '<div class="sub" style="margin-top:8px">Team table appears once a team has 3 settled matches.</div>';
+    }
+    html += '</div>';
+  });
+  const bk = Object.entries(state.bias).filter(([k, v]) => v.n >= 5 && (Math.abs(v.att - 1) > .05 || Math.abs(v.conc - 1) > .05));
+  html += '<div class="card"><h2>Team corrections in use</h2>' + (bk.length ? '<div class="scroll"><table><thead><tr><th>Team</th><th>Scoring</th><th>Conceding</th><th>Games</th></tr></thead><tbody>' + bk.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td class="num">x' + v.att + '</td><td class="num">x' + v.conc + '</td><td class="num">' + v.n + '</td></tr>').join('') + '</tbody></table></div>' : '<div class="empty">None yet. They appear after a team has 5 settled matches and a cycle has run.</div>') + '</div>';
+  el.innerHTML = html;
+}
+function runCycle() {
+  const ref = refDate || today(), msgs = [];
+  const season = periodStats(state.preds, 'season', ref), month = periodStats(state.preds, 'month', ref);
+  if (season.rows.length) {
+    const nb = biasFromStats(teamStats(season.rows)); Object.keys(nb).forEach(k => state.bias[k] = nb[k]);
+    msgs.push('Team corrections updated for ' + Object.keys(nb).length + ' teams.');
+  }
+  const P = learnParams(state.preds); state.params = P;
+  msgs.push(P.n < MIN_N ? 'Learning waits for ' + MIN_N + ' settled matches (' + P.n + ' so far).' : 'Learned: draw boost ' + P.draw_boost.toFixed(2) + ', adjustment trust ' + P.adj_scale.toFixed(2) + ', crowd weight ' + P.market_weight.toFixed(2) + '.');
+  persist(); renderReports(); renderData(); calc();
+  $('cycleMsg').textContent = msgs.join(' ');
+}
+
+/* ---------- data tab ---------- */
+function renderData() {
+  const P = state.params;
+  $('params').innerHTML = '<div class="tiles"><div class="tile"><b>' + P.draw_boost.toFixed(2) + '</b><span>Draw boost</span></div><div class="tile"><b>' + P.adj_scale.toFixed(2) + '</b><span>Adjustment trust</span></div><div class="tile"><b>' + P.market_weight.toFixed(2) + '</b><span>Crowd weight</span></div></div><p class="sub" style="margin:8px 0 0">' + (P.n >= MIN_N ? 'Tuned on ' + P.n + ' settled matches. Neutral values are 1.00, 1.00 and 0.00.' : 'Neutral until ' + MIN_N + ' matches are settled (' + P.n + ' so far).') + '</p>';
+  const L = state.lessons, tg = Object.entries(L.tags).sort((a, b) => b[1] - a[1]);
+  $('lessons').innerHTML = tg.length ? '<div class="sub" style="margin-bottom:6px">Across ' + L.reviews + ' reviewed matches. A cause in 30% or more of reviews, once there are 5, suggests a model change.</div>' + tg.map(([t, c]) => '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:5px 0"><span>' + esc(t) + '</span><span class="num">' + c + '/' + L.reviews + (L.reviews >= 5 && c / L.reviews >= .3 ? ' <span class="pill warn">recurring</span>' : '') + '</span></div>').join('') : '<div class="empty">No reviews yet.</div>';
+  $('backup').value = JSON.stringify(state);
+}
+
+/* ---------- wiring ---------- */
+function renderAll() { calc(); renderLog(); renderReports(); renderData(); }
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false'));
+  document.querySelectorAll('section.pane').forEach(s => s.classList.toggle('on', s.id === 'pane-' + b.dataset.tab));
+  if (b.dataset.tab === 'log') renderLog(); if (b.dataset.tab === 'reports') renderReports(); if (b.dataset.tab === 'data') renderData();
+}));
+document.querySelectorAll('#pane-predict input, #pane-predict textarea').forEach(i => i.addEventListener('input', () => { $('exampleNote').style.display = 'none'; calc(); }));
+$('savePred').addEventListener('click', savePred);
+$('pane-log').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return; const id = +b.dataset.id, act = b.dataset.act;
+  if (act === 'toggle') { openForm.has(id) ? openForm.delete(id) : openForm.add(id); renderLog(); }
+  else if (act === 'settle') settle(id);
+  else if (act === 'remove') { if (armed[id]) { state.preds = state.preds.filter(p => p.id !== id); delete armed[id]; persist(); renderLog(); renderReports(); } else { armed[id] = true; renderLog(); setTimeout(() => { delete armed[id]; }, 4000); } }
+});
+$('pane-reports').addEventListener('click', e => { if (e.target.id === 'runCycle') runCycle(); });
+$('pane-reports').addEventListener('change', e => { if (e.target.id === 'refDate' && e.target.value) { refDate = e.target.value; renderReports(); } });
+$('copyBackup').addEventListener('click', async () => { $('backup').select(); try { await navigator.clipboard.writeText($('backup').value); $('backupMsg').textContent = 'Copied.'; } catch (e) { $('backupMsg').textContent = 'Copy blocked. Press and hold the text to copy it.'; } });
+$('importBackup').addEventListener('click', () => { try { state = normalize(JSON.parse($('backup').value)); persist(); renderAll(); $('backupMsg').textContent = 'Imported.'; } catch (e) { $('backupMsg').textContent = 'That text is not a valid backup.'; } });
+let resetArmed = false;
+$('resetAll').addEventListener('click', () => { if (!resetArmed) { resetArmed = true; $('resetAll').textContent = 'Press again to delete everything'; setTimeout(() => { resetArmed = false; $('resetAll').textContent = 'Delete everything'; }, 4000); return; } state = normalize(null); persist(); renderAll(); resetArmed = false; $('resetAll').textContent = 'Delete everything'; $('backupMsg').textContent = 'Everything deleted.'; });
+
+/* example start state */
+$('date').value = today();
+Object.entries({ home: 'Cagliari', away: 'AC Milan', league: 'Serie A', mxh: '0.93', mxa: '1.59', oh: '4.8', od: '4.0', oa: '1.73', aha: '-5', ahr: 'Winks out; Adopo and Mina doubtful', aaa: '-8', aar: 'Eight absentees; midweek Europa League trip' }).forEach(([k, v]) => $(k).value = v);
+load();
+</script>
+</body>
+</html>
